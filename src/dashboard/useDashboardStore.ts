@@ -83,8 +83,8 @@ interface DashboardState extends PersistedDashboardState {
 }
 
 /** Instance ids only need to be unique, never meaningful — namespaced by
- * dashboard so the same widget seeded onto two tabs (content-type-detector,
- * notes) doesn't collide in useWidgetState's instanceId-keyed store. */
+ * dashboard so the same widget seeded onto two tabs doesn't collide in
+ * useWidgetState's instanceId-keyed store. */
 function starterWidgets(
   dashboard: string,
   widgets: Omit<DashboardWidgetInstance, 'instanceId'>[],
@@ -106,15 +106,15 @@ const STARTER_DASHBOARDS: Dashboard[] = [
     id: MAIN_DASHBOARD_ID,
     name: '✨️ Main',
     widgets: starterWidgets('main', [
-      { widgetId: 'content-type-detector', x: 5, y: 0, w: 4, h: 4 },
-      { widgetId: 'timer', x: 9, y: 7, w: 3, h: 3 },
       { widgetId: 'notes', x: 0, y: 0, w: 5, h: 4 },
-      { widgetId: 'password-generator', x: 4, y: 7, w: 5, h: 3 },
-      { widgetId: 'percentage-calculator', x: 3, y: 4, w: 3, h: 3 },
+      { widgetId: 'todo-list', x: 5, y: 0, w: 4, h: 4 },
+      { widgetId: 'world-clock', x: 9, y: 0, w: 3, h: 7 },
       { widgetId: 'unit-converter', x: 0, y: 4, w: 3, h: 3 },
+      { widgetId: 'percentage-calculator', x: 3, y: 4, w: 3, h: 3 },
       { widgetId: 'expression-evaluator', x: 6, y: 4, w: 3, h: 3 },
       { widgetId: 'invisible-char-cleaner', x: 0, y: 7, w: 4, h: 4 },
-      { widgetId: 'world-clock', x: 9, y: 0, w: 3, h: 7 },
+      { widgetId: 'password-generator', x: 4, y: 7, w: 5, h: 4 },
+      { widgetId: 'timer', x: 9, y: 7, w: 3, h: 4 },
     ]),
   },
   {
@@ -124,11 +124,12 @@ const STARTER_DASHBOARDS: Dashboard[] = [
       { widgetId: 'log-viewer', x: 0, y: 0, w: 6, h: 5 },
       { widgetId: 'text-diff', x: 6, y: 0, w: 6, h: 5 },
       { widgetId: 'base64', x: 0, y: 5, w: 3, h: 3 },
-      { widgetId: 'certificate-viewer', x: 8, y: 5, w: 4, h: 7 },
+      { widgetId: 'certificate-viewer', x: 8, y: 5, w: 4, h: 8 },
       { widgetId: 'content-type-detector', x: 3, y: 5, w: 5, h: 3 },
-      { widgetId: 'json-formatter', x: 0, y: 8, w: 5, h: 4 },
-      { widgetId: 'subnet-calculator', x: 5, y: 8, w: 3, h: 4 },
-      { widgetId: 'timeline-builder', x: 0, y: 12, w: 6, h: 5 },
+      { widgetId: 'json-formatter', x: 0, y: 8, w: 5, h: 5 },
+      { widgetId: 'semver', x: 5, y: 8, w: 3, h: 5 },
+      { widgetId: 'timeline-builder', x: 0, y: 13, w: 6, h: 5 },
+      { widgetId: 'json-yaml-diff', x: 6, y: 13, w: 6, h: 5 },
     ]),
   },
   {
@@ -136,9 +137,11 @@ const STARTER_DASHBOARDS: Dashboard[] = [
     name: '🎨Design',
     widgets: starterWidgets('design', [
       { widgetId: 'color-converter', x: 0, y: 0, w: 6, h: 4 },
-      { widgetId: 'wcag-checker', x: 0, y: 4, w: 6, h: 4 },
-      { widgetId: 'notes', x: 6, y: 0, w: 6, h: 4 },
-      { widgetId: 'emoji-picker', x: 6, y: 4, w: 4, h: 4 },
+      { widgetId: 'scratchpad', x: 6, y: 0, w: 6, h: 4 },
+      { widgetId: 'wcag-checker', x: 0, y: 4, w: 6, h: 5 },
+      { widgetId: 'emoji-picker', x: 6, y: 4, w: 6, h: 5 },
+      { widgetId: 'icon-picker', x: 0, y: 9, w: 7, h: 5 },
+      { widgetId: 'oklch-color', x: 7, y: 9, w: 5, h: 5 },
     ]),
   },
 ]
