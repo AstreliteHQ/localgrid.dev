@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import ReactGridLayout, { useContainerWidth, type Layout } from 'react-grid-layout'
+import ReactGridLayout, { useContainerWidth, verticalCompactor, type Layout } from 'react-grid-layout'
 import 'react-grid-layout/css/styles.css'
 import 'react-resizable/css/styles.css'
 import './grid-placeholder.css'
@@ -179,14 +179,21 @@ export function GridLayout({ dashboardId }: GridLayoutProps) {
             const { draggingWidgetId } = useWidgetDragStore.getState()
             // `item` is only defined if onDragOver above accepted the drag.
             if (!draggingWidgetId || !item) return
+            // The dropping item's row is set on the first drag-over and only
+            // compacted once the pointer moves, so a drop low on the page
+            // can still carry a row far below the content. Compact here so
+            // the saved row matches where the grid shows the widget (mobile
+            // order and share links read the saved row).
+            const settled = verticalCompactor.compact(layout, GRID_COLS)
+            const dropped = settled.find((entry) => entry.i === item.i) ?? item
             // Persist the collision-resolved positions from the drop
             // preview, or pushed-aside widgets snap back.
-            applyLayoutUpdate(dashboardId, layout)
+            applyLayoutUpdate(dashboardId, settled)
             addWidgetAt(dashboardId, draggingWidgetId, {
-              x: item.x,
-              y: item.y,
-              w: item.w,
-              h: item.h,
+              x: dropped.x,
+              y: dropped.y,
+              w: dropped.w,
+              h: dropped.h,
             })
           }}
           style={
