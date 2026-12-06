@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import ReactGridLayout, { useContainerWidth, type Layout } from 'react-grid-layout'
+import ReactGridLayout, { useContainerWidth, verticalCompactor, type Layout } from 'react-grid-layout'
 import 'react-grid-layout/css/styles.css'
 import 'react-resizable/css/styles.css'
 import './grid-placeholder.css'
@@ -19,9 +19,10 @@ import {
 import { WidgetGridItem } from './WidgetGridItem'
 import { useDashboardStore } from './useDashboardStore'
 
-// Reserve a real drop target height even with zero widgets — react-grid-
-// layout's autoSize would otherwise collapse it to ~0px, leaving nowhere to
-// drop the first widget.
+// Floor for the drop target height when the visible area itself is tiny.
+// The grid also stretches to fill the rest of the visible area (see the
+// className on ReactGridLayout below), so this only matters in very short
+// windows.
 const EMPTY_GRID_MIN_HEIGHT = 240
 
 function sameGrid(a: Layout | null, b: Layout): boolean {
@@ -116,7 +117,7 @@ export function GridLayout({ dashboardId }: GridLayoutProps) {
   }
 
   return (
-    <div ref={containerRef} className="relative flex-1">
+    <div ref={containerRef} className="relative flex flex-1 flex-col">
       {mounted && flowEnabled && (
         <FlowLayer
           layout={renderedLayout ?? layout}
@@ -129,6 +130,14 @@ export function GridLayout({ dashboardId }: GridLayoutProps) {
       {flowEnabled && <FlowMenus />}
       {mounted && (
         <ReactGridLayout
+          // The grid element is the only drop target, and react-grid-layout
+          // sizes it to its content (autoSize). Without this it stops at the
+          // bottom of the last widget row, so dropping lower on the page (or
+          // anywhere but the top of an empty dashboard) did nothing. Growing
+          // it to fill the visible area makes all of it droppable; the
+          // compactor then moves the widget up to the nearest free spot.
+          // shrink-0 keeps its content height when that is taller.
+          className="grow shrink-0"
           layout={layout}
           width={width}
           gridConfig={{
@@ -170,14 +179,21 @@ export function GridLayout({ dashboardId }: GridLayoutProps) {
             const { draggingWidgetId } = useWidgetDragStore.getState()
             // `item` is only defined if onDragOver above accepted the drag.
             if (!draggingWidgetId || !item) return
+            // The dropping item's row is set on the first drag-over and only
+            // compacted once the pointer moves, so a drop low on the page
+            // can still carry a row far below the content. Compact here so
+            // the saved row matches where the grid shows the widget (mobile
+            // order and share links read the saved row).
+            const settled = verticalCompactor.compact(layout, GRID_COLS)
+            const dropped = settled.find((entry) => entry.i === item.i) ?? item
             // Persist the collision-resolved positions from the drop
             // preview, or pushed-aside widgets snap back.
-            applyLayoutUpdate(dashboardId, layout)
+            applyLayoutUpdate(dashboardId, settled)
             addWidgetAt(dashboardId, draggingWidgetId, {
-              x: item.x,
-              y: item.y,
-              w: item.w,
-              h: item.h,
+              x: dropped.x,
+              y: dropped.y,
+              w: dropped.w,
+              h: dropped.h,
             })
           }}
           style={
