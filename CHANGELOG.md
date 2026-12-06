@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.1](https://github.com/AstreliteHQ/localgrid.dev/compare/v0.12.0...v0.12.1) (2026-12-06)
+
+
+### Bug Fixes
+
+* **dashboard:** accept sidebar drops anywhere in the visible grid area ([#160](https://github.com/AstreliteHQ/localgrid.dev/issues/160)) ([6c1bc69](https://github.com/AstreliteHQ/localgrid.dev/commit/6c1bc69edbf33c753a2a7c60812ed36e34b5a213))
+
 ## [0.12.0](https://github.com/AstreliteHQ/localgrid.dev/compare/v0.11.0...v0.12.0) (2026-12-04)
 
 
