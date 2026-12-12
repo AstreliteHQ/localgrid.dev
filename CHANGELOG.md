@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.13.0](https://github.com/AstreliteHQ/localgrid.dev/compare/v0.12.0...v0.13.0) (2026-12-12)
+
+
+### Features
+
+* **curl-builder:** let body and command fill the widget, side by side when wide ([#162](https://github.com/AstreliteHQ/localgrid.dev/issues/162)) ([eb8a3fe](https://github.com/AstreliteHQ/localgrid.dev/commit/eb8a3fe8a2c8378e05948432653460f75b72a858))
+
+
+### Bug Fixes
+
+* **dashboard:** accept sidebar drops anywhere in the visible grid area ([#160](https://github.com/AstreliteHQ/localgrid.dev/issues/160)) ([6c1bc69](https://github.com/AstreliteHQ/localgrid.dev/commit/6c1bc69edbf33c753a2a7c60812ed36e34b5a213))
+
 ## [0.12.0](https://github.com/AstreliteHQ/localgrid.dev/compare/v0.11.0...v0.12.0) (2026-12-04)
 
 
