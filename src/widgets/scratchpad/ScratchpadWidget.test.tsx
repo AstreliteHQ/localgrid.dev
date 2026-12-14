@@ -56,6 +56,40 @@ describe('ScratchpadWidget', () => {
     expect(screen.getByRole('button', { name: 'Download as scratchpad.html' })).toBeDisabled()
   })
 
+  it('keeps a selection when a drag from the text ends in the padding', () => {
+    seed({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'hello world' }] }] })
+    render(<ScratchpadWidget instanceId="test" mode="grid" />)
+    const textbox = editorElement() as HTMLElement & { editor: Editor }
+    const editor = textbox.editor
+    const container = textbox.parentElement as HTMLElement
+    act(() => {
+      editor.commands.setTextSelection({ from: 1, to: 6 })
+    })
+
+    // The press starts in the text, so the browser fires the click on the
+    // nearest common ancestor: the padded container. ProseMirror's own
+    // press handler is stopped, as jsdom can't place it in the text.
+    textbox.addEventListener('mousedown', (event) => event.stopImmediatePropagation(), { capture: true, once: true })
+    fireEvent.mouseDown(textbox)
+    fireEvent.mouseUp(container)
+    fireEvent.click(container)
+
+    expect(editor.state.selection.from).toBe(1)
+    expect(editor.state.selection.to).toBe(6)
+  })
+
+  it('moves the caret to the end on a click in the padding', () => {
+    seed({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'hello world' }] }] })
+    render(<ScratchpadWidget instanceId="test" mode="grid" />)
+    const textbox = editorElement() as HTMLElement & { editor: Editor }
+    const container = textbox.parentElement as HTMLElement
+
+    fireEvent.mouseDown(container)
+    fireEvent.click(container)
+
+    expect(textbox.editor.state.selection.from).toBe(textbox.editor.state.doc.content.size - 1)
+  })
+
   it('restores a stored note, images included', async () => {
     seed({
       type: 'doc',
