@@ -67,6 +67,8 @@ export default function ScratchpadWidget({ instanceId }: WidgetProps) {
   // off in Settings) can be loaded into it.
   const lastWrittenRef = useRef<JSONContent | null>(doc)
   const fileInputRef = useRef<HTMLInputElement>(null)
+  // Whether the last press began in the note's own padding, not in its text.
+  const paddingPressRef = useRef(false)
   // UI-only, like TodoListWidget's expandedId: a failed read is worth a
   // note under the toolbar, not persisted state.
   const [imageError, setImageError] = useState<string | null>(null)
@@ -263,9 +265,17 @@ export default function ScratchpadWidget({ instanceId }: WidgetProps) {
       <EditorContent
         editor={editor}
         className="scratchpad min-h-0 flex-1 cursor-text overflow-auto rounded-md border border-border bg-background px-2.5 py-2 text-[13px] focus-within:border-ring/60 dark:bg-muted/40"
+        onMouseDown={(event) => {
+          paddingPressRef.current = event.target === event.currentTarget
+        }}
         onClick={(event) => {
-          // Clicks in the padding below the last line should still focus.
-          if (event.target === event.currentTarget) editor?.commands.focus('end')
+          // Clicks in the padding below the last line should still focus. A
+          // drag that starts in the text and ends in the padding (or outside)
+          // also fires its click here, so only act when the press began here
+          // too, or the selection would collapse and jump to the end.
+          const pressedPadding = paddingPressRef.current
+          paddingPressRef.current = false
+          if (pressedPadding && event.target === event.currentTarget) editor?.commands.focus('end')
         }}
       />
 
