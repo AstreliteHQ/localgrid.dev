@@ -308,4 +308,18 @@ describe('parseCurlCommand', () => {
     const { request } = parse('curl --doh-url https://dns.test/q https://x.test')
     expect(request.url).toBe('https://x.test')
   })
+  it('treats ":" inside a short-option bundle as a request boundary', () => {
+    const { request, notes } = parse('curl https://a.test -s: -u ada:pw https://b.test')
+    expect(request).toMatchObject({ url: 'https://a.test', auth: null, flagIds: ['silent'] })
+    expect(notes[0]).toMatch(/Only the first request/)
+  })
+
+  it('turns -G and -I back off with --no-get and --no-head', () => {
+    const { request } = parse('curl -G --no-get -I --no-head -d a=b https://x.test')
+    expect(request).toMatchObject({ method: 'POST', url: 'https://x.test', body: { content: 'a=b' } })
+  })
+
+  it('adds no & after an empty first data part', () => {
+    expect(parse(`curl --json '' -d x https://x.test`).request.body?.content).toBe('x')
+  })
 })

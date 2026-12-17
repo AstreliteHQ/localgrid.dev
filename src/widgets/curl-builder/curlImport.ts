@@ -597,7 +597,7 @@ export function parseCurlCommand(input: string, makeId: IdFactory = defaultId): 
 
   const takesValue = (spec: OptionSpec) => !['get', 'head', 'flag', 'ignored'].includes(spec.kind)
 
-  for (let i = 1; i < words.length; i++) {
+  words: for (let i = 1; i < words.length; i++) {
     const word = words[i]
 
     if (word === '--next' || word === '-:') {
@@ -620,6 +620,14 @@ export function parseCurlCommand(input: string, makeId: IdFactory = defaultId): 
       const negated = name.startsWith('no-') ? LONG_OPTIONS[name.slice(3)] : undefined
       if (negated?.kind === 'flag' && negated.flagId) {
         flagIds.delete(negated.flagId)
+        continue
+      }
+      if (negated?.kind === 'get') {
+        useGet = false
+        continue
+      }
+      if (negated?.kind === 'head') {
+        useHead = false
         continue
       }
       const spec: OptionSpec | undefined = LONG_OPTIONS[name]
@@ -651,6 +659,11 @@ export function parseCurlCommand(input: string, makeId: IdFactory = defaultId): 
       // letter directly ("-XPOST") or come as the next word ("-X POST").
       for (let j = 1; j < word.length; j++) {
         const letter = word[j]
+        if (letter === ':') {
+          // ":" inside a bundle ("-s:") is the same boundary as "-:".
+          notes.push(`Only the first request was imported; everything after ${word} was left out.`)
+          break words
+        }
         const longName = SHORT_OPTIONS[letter]
         const spec = longName
           ? LONG_OPTIONS[longName]
@@ -745,7 +758,10 @@ export function parseCurlCommand(input: string, makeId: IdFactory = defaultId): 
   const queryAdditions: string[] = []
   let body: CurlRequest['body'] = null
   if (dataParts.length > 0) {
-    const joined = dataParts.map((part, index) => (index === 0 || part.isJson ? part.value : `&${part.value}`)).join('')
+    const joined = dataParts.reduce(
+      (body, part) => (body === '' || part.isJson ? body + part.value : `${body}&${part.value}`),
+      '',
+    )
     if (useGet) {
       // curl puts -G data before any --url-query additions.
       queryAdditions.push(joined)
