@@ -185,9 +185,10 @@ export function buildCommandSegments(request: CurlRequest): CommandSegment[] {
     if (field.isFile) {
       segments.push({ flag: '-F', value: `${field.name}=@${field.value}` })
     } else {
-      // -F reads a value starting with "@" or "<" from a local file; a
-      // plain text field has to stay text, so it goes out as --form-string.
-      const literal = /^[@<]/.test(field.value)
+      // -F reads a value starting with "@" or "<" from a local file and
+      // parses ";type=" and similar inside it; a plain text field has to
+      // stay text, so such a value goes out as --form-string.
+      const literal = /^[@<]/.test(field.value) || field.value.includes(';')
       segments.push({ flag: literal ? '--form-string' : '-F', value: `${field.name}=${field.value}` })
     }
   }

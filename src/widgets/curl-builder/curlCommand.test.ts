@@ -155,12 +155,14 @@ describe('buildCurlCommand, form fields', () => {
         formFields: [
           { id: '1', name: 'handle', value: '@ada', isFile: false },
           { id: '2', name: 'tag', value: '<b>', isFile: false },
+          { id: '3', name: 'kind', value: 'a;type=text/html', isFile: false },
         ],
       }),
       'single-line',
     )
     expect(command).toContain("--form-string 'handle=@ada'")
     expect(command).toContain("--form-string 'tag=<b>'")
+    expect(command).toContain("--form-string 'kind=a;type=text/html'")
     expect(command).not.toContain('-F ')
   })
 })

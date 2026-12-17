@@ -304,4 +304,8 @@ describe('parseCurlCommand', () => {
     expect(request.auth).toBeNull()
     expect(pairs(request.headers)).toEqual([['Authorization', 'Basic Og==']])
   })
+  it('skips the value of --doh-url instead of taking it as the URL', () => {
+    const { request } = parse('curl --doh-url https://dns.test/q https://x.test')
+    expect(request.url).toBe('https://x.test')
+  })
 })
