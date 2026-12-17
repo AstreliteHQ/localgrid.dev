@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { buildCurlCommand } from './curlCommand'
-import { CurlParseError, parseCurlCommand, splitShellWords } from './curlImport'
+import { CurlParseError, looksLikeCurlCommand, parseCurlCommand, splitShellWords } from './curlImport'
 
 let counter = 0
 const makeId = () => `id-${++counter}`
@@ -53,10 +53,29 @@ describe('splitShellWords', () => {
     expect(splitShellWords('curl https://x.test # fetch it').words).toEqual(['curl', 'https://x.test'])
   })
 
+  it('decodes \\x and octal byte escapes as UTF-8', () => {
+    expect(splitShellWords(`x $'\\xC3\\xA9t\\303\\251'`).words).toEqual(['x', 'été'])
+  })
+
+  it('refuses byte escapes that are not valid UTF-8, and lone surrogates', () => {
+    expect(() => splitShellWords(`x $'\\xff'`)).toThrow(/not valid UTF-8/)
+    expect(() => splitShellWords(`x $'\\uD800'`)).toThrow(/not a valid character/)
+  })
+
   it('reports unclosed quotes', () => {
     expect(() => splitShellWords(`curl 'oops`)).toThrow(CurlParseError)
     expect(() => splitShellWords(`curl "oops`)).toThrow(CurlParseError)
     expect(() => splitShellWords(`curl $'oops`)).toThrow(CurlParseError)
+  })
+})
+
+describe('looksLikeCurlCommand', () => {
+  it('recognizes curl, a path to it, and a prompt, but not a URL', () => {
+    expect(looksLikeCurlCommand('curl https://x.test')).toBe(true)
+    expect(looksLikeCurlCommand("$ '/usr/bin/curl' https://x.test")).toBe(true)
+    expect(looksLikeCurlCommand('curl.exe -v https://x.test')).toBe(true)
+    expect(looksLikeCurlCommand('https://x.test/curl')).toBe(false)
+    expect(looksLikeCurlCommand('curly')).toBe(false)
   })
 })
 
@@ -221,5 +240,68 @@ describe('parseCurlCommand', () => {
     const again = parse(regenerated).request
     expect(buildCurlCommand(again, 'single-line')).toBe(buildCurlCommand(original, 'single-line'))
     expect(again.body?.content).toBe(`{"it's":true}`)
+  })
+  it('keeps a --data-raw body that starts with @ literal in the new command', () => {
+    const { request, notes } = parse(`curl --data-raw '@not-a-file' https://x.test`)
+    expect(notes).toEqual([])
+    expect(buildCurlCommand(request, 'single-line')).toContain("--data-raw '@not-a-file'")
+  })
+
+  it('says that a -d @file body becomes literal text', () => {
+    const { request, notes } = parse(`curl -d @payload.json https://x.test`)
+    expect(notes[0]).toMatch(/sends the text "@name" as is/)
+    expect(buildCurlCommand(request, 'single-line')).toContain("--data-raw '@payload.json'")
+  })
+
+  it('keeps --form-string values literal in the new command', () => {
+    const { request } = parse(`curl --form-string 'note=@home' https://x.test`)
+    expect(request.formFields[0]).toMatchObject({ name: 'note', value: '@home', isFile: false })
+    expect(buildCurlCommand(request, 'single-line')).toContain("--form-string 'note=@home'")
+  })
+
+  it('imports only the first request of a --next chain', () => {
+    const { request, notes } = parse(`curl https://a.test --next -X PUT -u ada:pw https://b.test`)
+    expect(request).toMatchObject({ url: 'https://a.test', method: 'GET', auth: null })
+    expect(notes[0]).toMatch(/Only the first request/)
+  })
+
+  it('turns a flag back off with its --no- form', () => {
+    expect(parse('curl --insecure --no-insecure -L https://x.test').request.flagIds).toEqual(['location'])
+  })
+
+  it('writes --proto-default into a scheme-less URL', () => {
+    expect(parse('curl --proto-default https -u a:b api.x.test/me').request.url).toBe('https://api.x.test/me')
+    expect(parse('curl --proto-default https http://x.test').request.url).toBe('http://x.test')
+  })
+
+  it('glues --json pieces together without &', () => {
+    expect(parse(`curl --json '{"a":' --json '1}' https://x.test`).request.body?.content).toBe('{"a":1}')
+  })
+
+  it('accepts --option=value', () => {
+    const { request } = parse('curl --url=https://x.test --request=DELETE --max-time=5')
+    expect(request).toMatchObject({ url: 'https://x.test', method: 'DELETE' })
+  })
+
+  it('notes when -I is combined with another -X method', () => {
+    const { request, notes } = parse('curl -I -X GET https://x.test')
+    expect(request.method).toBe('GET')
+    expect(notes[0]).toMatch(/-I \(headers only\) was dropped/)
+  })
+
+  it('puts -G data before --url-query additions, as curl does', () => {
+    expect(parse('curl -G -d k=first --url-query k=second https://x.test').request.url).toBe(
+      'https://x.test?k=first&k=second',
+    )
+  })
+
+  it('reads a@b=c as a name and content, not a file', () => {
+    expect(parse(`curl --url-query 'a@b=c d' https://x.test`).request.url).toBe('https://x.test?a@b=c%20d')
+  })
+
+  it('keeps an empty Basic Authorization header as a header', () => {
+    const { request } = parse(`curl -H 'Authorization: Basic Og==' https://x.test`)
+    expect(request.auth).toBeNull()
+    expect(pairs(request.headers)).toEqual([['Authorization', 'Basic Og==']])
   })
 })

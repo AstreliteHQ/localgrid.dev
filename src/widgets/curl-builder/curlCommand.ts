@@ -182,7 +182,14 @@ export function buildCommandSegments(request: CurlRequest): CommandSegment[] {
 
   for (const field of request.formFields) {
     if (field.name.trim() === '') continue
-    segments.push({ flag: '-F', value: `${field.name}=${field.isFile ? '@' : ''}${field.value}` })
+    if (field.isFile) {
+      segments.push({ flag: '-F', value: `${field.name}=@${field.value}` })
+    } else {
+      // -F reads a value starting with "@" or "<" from a local file; a
+      // plain text field has to stay text, so it goes out as --form-string.
+      const literal = /^[@<]/.test(field.value)
+      segments.push({ flag: literal ? '--form-string' : '-F', value: `${field.name}=${field.value}` })
+    }
   }
 
   if (request.body && request.body.content.trim() !== '') {
@@ -193,7 +200,9 @@ export function buildCommandSegments(request: CurlRequest): CommandSegment[] {
         segments.push({ flag: '-H', value: 'Content-Type: application/x-www-form-urlencoded' })
       }
     }
-    segments.push({ flag: '-d', value: request.body.content })
+    // -d reads a body starting with "@" from a local file. The body block
+    // is text, so such a body goes out as --data-raw, which sends it as is.
+    segments.push({ flag: request.body.content.startsWith('@') ? '--data-raw' : '-d', value: request.body.content })
   }
 
   segments.push({ value: appendQuery(request.url.trim(), request.queryParams) })

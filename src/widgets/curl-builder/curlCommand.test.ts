@@ -148,9 +148,30 @@ describe('buildCurlCommand, form fields', () => {
       ),
     ).toContain("-F 'avatar=@./me.png'")
   })
+
+  it('sends a text field starting with @ or < as --form-string so curl reads no file', () => {
+    const command = buildCurlCommand(
+      baseRequest({
+        formFields: [
+          { id: '1', name: 'handle', value: '@ada', isFile: false },
+          { id: '2', name: 'tag', value: '<b>', isFile: false },
+        ],
+      }),
+      'single-line',
+    )
+    expect(command).toContain("--form-string 'handle=@ada'")
+    expect(command).toContain("--form-string 'tag=<b>'")
+    expect(command).not.toContain('-F ')
+  })
 })
 
 describe('buildCurlCommand, body', () => {
+  it('sends a body starting with @ as --data-raw so curl reads no file', () => {
+    const command = buildCurlCommand(baseRequest({ body: { format: 'raw', content: '@mention' } }), 'single-line')
+    expect(command).toContain("--data-raw '@mention'")
+    expect(command).not.toContain('-d ')
+  })
+
   it('sends json content with an auto Content-Type header', () => {
     const command = buildCurlCommand(baseRequest({ body: { format: 'json', content: '{"a":1}' } }), 'single-line')
     expect(command).toContain("-H 'Content-Type: application/json'")

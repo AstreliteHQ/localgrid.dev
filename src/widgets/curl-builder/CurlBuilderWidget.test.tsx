@@ -277,5 +277,35 @@ describe('CurlBuilderWidget', () => {
       expect(urlField).toHaveValue('https://x.test/plain')
       expect(screen.getByRole('button', { name: 'POST' })).toHaveAttribute('aria-pressed', 'true')
     })
+
+    it('opens the panel with the error when a pasted command cannot be imported', async () => {
+      const user = userEvent.setup()
+      render(<CurlBuilderWidget instanceId="test" mode="grid" />)
+
+      await user.click(screen.getByLabelText('URL'))
+      await user.paste("/usr/bin/curl -H 'Accept: text/html'")
+
+      expect(screen.getByLabelText('URL')).toHaveValue('https://api.example.com/v1/users')
+      expect(screen.getByLabelText('curl command to import')).toHaveValue("/usr/bin/curl -H 'Accept: text/html'")
+      expect(screen.getByText(/No URL found/)).toBeInTheDocument()
+    })
+
+    it('keeps the draft and the import notes across a remount', async () => {
+      const user = userEvent.setup()
+      const { unmount } = render(<CurlBuilderWidget instanceId="test" mode="grid" />)
+
+      await user.click(screen.getByRole('button', { name: 'Import' }))
+      await user.click(screen.getByLabelText('curl command to import'))
+      await user.paste('curl -o out.json https://x.test')
+      await user.click(screen.getByRole('button', { name: 'Import command' }))
+      await user.click(screen.getByRole('button', { name: 'Import' }))
+      await user.type(screen.getByLabelText('curl command to import'), 'curl https://draft.test')
+      unmount()
+
+      render(<CurlBuilderWidget instanceId="test" mode="grid" />)
+      expect(screen.getByText(/No builder option for -o/)).toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: 'Import' }))
+      expect(screen.getByLabelText('curl command to import')).toHaveValue('curl https://draft.test')
+    })
   })
 })

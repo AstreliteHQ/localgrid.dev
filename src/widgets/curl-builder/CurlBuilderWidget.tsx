@@ -26,7 +26,7 @@ import {
   type HttpMethod,
   type KeyValueEntry,
 } from './curlCommand'
-import { CurlParseError, parseCurlCommand } from './curlImport'
+import { CurlParseError, looksLikeCurlCommand, parseCurlCommand } from './curlImport'
 
 // Stable references (never recreated on render) so an untouched field keeps
 // pointing at the exact same default — that identity is how each field's
@@ -43,6 +43,7 @@ const DEFAULT_FORMAT: CommandFormat = 'single-line'
 const EMPTY_ENTRIES: KeyValueEntry[] = []
 const EMPTY_FORM_FIELDS: FormFieldEntry[] = []
 const EMPTY_FLAG_IDS: string[] = []
+const EMPTY_NOTES: string[] = []
 
 const BODY_FORMAT_OPTIONS: { label: string; value: BodyFormat }[] = [
   { label: 'JSON', value: 'json' },
@@ -97,16 +98,18 @@ export default function CurlBuilderWidget({ instanceId }: WidgetProps) {
   const urlId = useId()
   const importId = useId()
 
-  // The import panel is a passing step, not part of the request being
-  // built, so it lives in plain component state rather than widget state.
+  // The pasted draft and the notes from the last import survive a tab
+  // switch like the rest of the widget. Whether the panel is open and the
+  // current parse error are passing UI state, so they stay local. None of
+  // these count toward dirtiness: they are not part of the request.
   const [importOpen, setImportOpen] = useState(false)
-  const [importText, setImportText] = useState('')
+  const [importText, setImportText] = useWidgetState(instanceId, 'importText', '')
   const [importError, setImportError] = useState<string | null>(null)
-  const [importNotes, setImportNotes] = useState<string[]>([])
+  const [importNotes, setImportNotes] = useWidgetState(instanceId, 'importNotes', EMPTY_NOTES)
 
-  /** Replaces the whole request with a parsed command. Returns whether it
-   * worked, so a paste into the URL field can fall back to a plain paste. */
-  const importCommand = (text: string): boolean => {
+  /** Replaces the whole request with a parsed command. On failure the
+   * request is left untouched and the error is shown in the panel. */
+  const importCommand = (text: string) => {
     try {
       const { request: parsed, notes } = parseCurlCommand(text)
       setMethod(parsed.method)
@@ -118,24 +121,27 @@ export default function CurlBuilderWidget({ instanceId }: WidgetProps) {
       setBody(parsed.body)
       setAuth(parsed.auth)
       setFlagIds(parsed.flagIds)
-      setImportNotes(notes)
+      setImportNotes(notes.length > 0 ? notes : EMPTY_NOTES)
       setImportError(null)
       setImportText('')
       setImportOpen(false)
-      return true
     } catch (error) {
       if (!(error instanceof CurlParseError)) throw error
       setImportError(error.message)
-      return false
+      setImportText(text)
+      setImportOpen(true)
     }
   }
 
   // Pasting a whole curl command into the URL field imports it, since
-  // that is where people tend to paste first.
+  // that is where people tend to paste first. A command never lands in the
+  // URL field as text: if it can't be imported, the panel opens with it
+  // and the error so it can be fixed there. A plain URL pastes as usual.
   const handleUrlPaste = (event: ClipboardEvent<HTMLInputElement>) => {
     const text = event.clipboardData.getData('text')
-    if (!/^\s*(\$\s+)?curl\s/.test(text)) return
-    if (importCommand(text)) event.preventDefault()
+    if (!looksLikeCurlCommand(text)) return
+    event.preventDefault()
+    importCommand(text)
   }
 
   const request: CurlRequest = useMemo(
@@ -256,7 +262,7 @@ export default function CurlBuilderWidget({ instanceId }: WidgetProps) {
                 type="button"
                 variant="ghost"
                 size="icon-xs"
-                onClick={() => setImportNotes([])}
+                onClick={() => setImportNotes(EMPTY_NOTES)}
                 aria-label="Dismiss import notes"
                 className="shrink-0"
               >

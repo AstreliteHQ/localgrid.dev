@@ -179,27 +179,61 @@ export function splitShellWords(input: string): ShellWords {
 
 /** Reads the body of a `$'...'` string starting just after its opening
  * quote. Returns the decoded text and the index just past the closing
- * quote. */
+ * quote.
+ *
+ * `\xHH` and octal escapes are raw bytes, as in bash: a run of them is
+ * decoded together as UTF-8, so `\xC3\xA9` becomes "é" rather than two
+ * Latin-1 characters. Bytes that are not valid UTF-8 can't be shown or
+ * edited as text, so they are refused instead of being silently changed. */
 function readAnsiC(text: string, start: number): [string, number] {
   let value = ''
+  let bytes: number[] = []
+  const flushBytes = () => {
+    if (bytes.length === 0) return
+    try {
+      value += new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(bytes))
+    } catch {
+      throw new CurlParseError("A $'...' string contains bytes that are not valid UTF-8 text.")
+    }
+    bytes = []
+  }
   let i = start
   while (i < text.length) {
     const char = text[i]
+    const next = text[i + 1]
+    if (char === '\\' && next === 'x') {
+      let digits = ''
+      let j = i + 2
+      while (digits.length < 2 && j < text.length && HEX_DIGIT.test(text[j])) digits += text[j++]
+      if (digits !== '') {
+        bytes.push(parseInt(digits, 16))
+        i = j
+        continue
+      }
+    }
+    if (char === '\\' && next !== undefined && OCTAL_DIGIT.test(next)) {
+      let digits = ''
+      let j = i + 1
+      while (digits.length < 3 && j < text.length && OCTAL_DIGIT.test(text[j])) digits += text[j++]
+      bytes.push(parseInt(digits, 8) & 0xff)
+      i = j
+      continue
+    }
+    flushBytes()
     if (char === "'") return [value, i + 1]
     if (char !== '\\') {
       value += char
       i++
       continue
     }
-    const next = text[i + 1]
     if (next === undefined) break
     if (next in ANSI_C_ESCAPES) {
       value += ANSI_C_ESCAPES[next]
       i += 2
       continue
     }
-    if (next === 'x' || next === 'u' || next === 'U') {
-      const max = next === 'x' ? 2 : next === 'u' ? 4 : 8
+    if (next === 'u' || next === 'U') {
+      const max = next === 'u' ? 4 : 8
       let digits = ''
       let j = i + 2
       while (digits.length < max && j < text.length && HEX_DIGIT.test(text[j])) digits += text[j++]
@@ -207,20 +241,15 @@ function readAnsiC(text: string, start: number): [string, number] {
         value += `\\${next}`
       } else {
         const code = parseInt(digits, 16)
-        value += next === 'x' ? String.fromCharCode(code) : String.fromCodePoint(Math.min(code, 0x10ffff))
+        if (code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff)) {
+          throw new CurlParseError(`\\${next}${digits} in a $'...' string is not a valid character.`)
+        }
+        value += String.fromCodePoint(code)
       }
       i = j
       continue
     }
-    if (OCTAL_DIGIT.test(next)) {
-      let digits = ''
-      let j = i + 1
-      while (digits.length < 3 && j < text.length && OCTAL_DIGIT.test(text[j])) digits += text[j++]
-      value += String.fromCharCode(parseInt(digits, 8))
-      i = j
-      continue
-    }
-    // Unknown escape: bash keeps the backslash.
+    // Unknown escape (or a bare \x): bash keeps the backslash.
     value += `\\${next}`
     i += 2
   }
@@ -249,6 +278,7 @@ type OptionKind =
   | 'get'
   | 'head'
   | 'flag'
+  | 'proto-default'
   | 'ignored-value'
   | 'ignored'
 
@@ -285,6 +315,7 @@ const LONG_OPTIONS: Record<string, OptionSpec> = {
   compressed: { kind: 'flag', flagId: 'compressed' },
   insecure: { kind: 'flag', flagId: 'insecure' },
   fail: { kind: 'flag', flagId: 'fail' },
+  'proto-default': { kind: 'proto-default' },
 }
 
 /** Long options the builder has no block for but that take an argument,
@@ -406,6 +437,21 @@ interface DataPart {
   value: string
   /** True when curl would read this part from a file (`-d @file`). */
   fromFile: boolean
+  /** `--json` parts are glued together as-is; every other kind is joined
+   * with `&`, as curl does. */
+  isJson?: boolean
+}
+
+/** Whether pasted text is meant as a curl command (as opposed to a URL):
+ * its first word, after an optional "$ " prompt, is curl or a path to it. */
+export function looksLikeCurlCommand(text: string): boolean {
+  const first = text
+    .trim()
+    .replace(/^\$\s+/, '')
+    .split(/\s/, 1)[0]
+    .replace(/^['"]|['"]$/g, '')
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(first)) return false
+  return /^curl(\.exe)?$/i.test(first.split(/[\\/]/).pop() ?? '')
 }
 
 /** Parses a pasted curl command into builder state. Throws
@@ -434,6 +480,7 @@ export function parseCurlCommand(input: string, makeId: IdFactory = defaultId): 
   const cookieStrings: string[] = []
   const flagIds = new Set<string>()
   let auth: AuthConfig | null = null
+  let protoDefault: string | null = null
   const ignored: string[] = []
 
   const apply = (spec: OptionSpec, value: string) => {
@@ -457,11 +504,6 @@ export function parseCurlCommand(input: string, makeId: IdFactory = defaultId): 
         dataParts.push({ value, fromFile: value.startsWith('@') })
         break
       case 'data-raw':
-        if (value.startsWith('@')) {
-          notes.push(
-            'A --data-raw body starts with "@"; the new command sends it with -d, which reads it as a file name.',
-          )
-        }
         dataParts.push({ value, fromFile: false })
         break
       case 'data-urlencode': {
@@ -471,7 +513,7 @@ export function parseCurlCommand(input: string, makeId: IdFactory = defaultId): 
       }
       case 'json':
         isJson = true
-        dataParts.push({ value, fromFile: value.startsWith('@') })
+        dataParts.push({ value, fromFile: value.startsWith('@'), isJson: true })
         break
       case 'url-query': {
         const encoded = encodeDataUrlencode(value)
@@ -488,8 +530,12 @@ export function parseCurlCommand(input: string, makeId: IdFactory = defaultId): 
         if (spec.kind === 'form' && fieldValue.startsWith('@')) {
           isFile = true
           fieldValue = fieldValue.slice(1)
-        } else if (spec.kind === 'form-string' && /^[@<]/.test(fieldValue)) {
-          notes.push(`Form field "${name}" was a literal --form-string; the new command sends it with -F.`)
+        } else if (spec.kind === 'form' && fieldValue.startsWith('<')) {
+          // The generator sends a non-file value starting with "<" with
+          // --form-string, so it stays literal text instead of a file read.
+          notes.push(
+            `Form field "${name}" reads its value from a file; it is kept as the literal text "${fieldValue}".`,
+          )
         }
         formFields.push({ id: makeId(), name, value: fieldValue, isFile })
         break
@@ -523,6 +569,9 @@ export function parseCurlCommand(input: string, makeId: IdFactory = defaultId): 
       case 'flag':
         if (spec.flagId) flagIds.add(spec.flagId)
         break
+      case 'proto-default':
+        protoDefault = value
+        break
       case 'ignored-value':
       case 'ignored':
         break
@@ -534,8 +583,28 @@ export function parseCurlCommand(input: string, makeId: IdFactory = defaultId): 
   for (let i = 1; i < words.length; i++) {
     const word = words[i]
 
+    if (word === '--next' || word === '-:') {
+      // Everything after this belongs to a second, separate request; mixing
+      // its options into the first one could send them to the wrong URL.
+      notes.push(`Only the first request was imported; everything after ${word} was left out.`)
+      break
+    }
+
     if (word.startsWith('--') && word.length > 2) {
-      const name = word.slice(2)
+      let name = word.slice(2)
+      // Newer curl also accepts "--option=value".
+      let attached: string | undefined
+      const eq = name.indexOf('=')
+      if (eq !== -1 && (LONG_OPTIONS[name.slice(0, eq)] || IGNORED_LONG_WITH_VALUE.has(name.slice(0, eq)))) {
+        attached = name.slice(eq + 1)
+        name = name.slice(0, eq)
+      }
+      // "--no-insecure" and friends switch a toggle back off.
+      const negated = name.startsWith('no-') ? LONG_OPTIONS[name.slice(3)] : undefined
+      if (negated?.kind === 'flag' && negated.flagId) {
+        flagIds.delete(negated.flagId)
+        continue
+      }
       const spec: OptionSpec | undefined = LONG_OPTIONS[name]
         ? LONG_OPTIONS[name]
         : IGNORED_LONG_WITH_VALUE.has(name)
@@ -546,10 +615,13 @@ export function parseCurlCommand(input: string, makeId: IdFactory = defaultId): 
         continue
       }
       if (takesValue(spec)) {
-        const value = words[i + 1]
-        if (value === undefined) throw new CurlParseError(`${word} needs a value.`)
-        i++
-        if (spec.kind === 'ignored-value') ignored.push(word)
+        let value = attached
+        if (value === undefined) {
+          value = words[i + 1]
+          if (value === undefined) throw new CurlParseError(`${word} needs a value.`)
+          i++
+        }
+        if (spec.kind === 'ignored-value') ignored.push(`--${name}`)
         else apply(spec, value)
       } else {
         apply(spec, '')
@@ -596,6 +668,7 @@ export function parseCurlCommand(input: string, makeId: IdFactory = defaultId): 
   // An unknown option that takes a value would leave that value looking
   // like a URL, so a word that actually looks like one wins.
   const url = urls.find((candidate) => /^[a-z][a-z0-9+.-]*:\/\//i.test(candidate)) ?? urls[0]
+  const hasScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(url)
   if (urls.length > 1) {
     notes.push(`Only one URL is kept; ${urls.filter((u) => u !== url).join(', ')} was left out.`)
   }
@@ -648,21 +721,28 @@ export function parseCurlCommand(input: string, makeId: IdFactory = defaultId): 
       }),
   )
 
-  let finalUrl = url
-  const queryAdditions = [...urlQueries]
+  // A scheme-less URL gets curl's --proto-default scheme written into it,
+  // since the builder has no such option (and curl's own fallback is plain
+  // http, which would send credentials unencrypted).
+  let finalUrl = !hasScheme && protoDefault ? `${protoDefault}://${url}` : url
+  const queryAdditions: string[] = []
   let body: CurlRequest['body'] = null
   if (dataParts.length > 0) {
-    const joined = dataParts.map((part) => part.value).join('&')
+    const joined = dataParts.map((part, index) => (index === 0 || part.isJson ? part.value : `&${part.value}`)).join('')
     if (useGet) {
+      // curl puts -G data before any --url-query additions.
       queryAdditions.push(joined)
     } else {
       const contentType = headers.find((h) => h.name.toLowerCase() === 'content-type')?.value ?? null
       body = { format: detectBodyFormat(contentType, joined, isJson), content: joined }
     }
     if (dataParts.some((part) => part.fromFile)) {
-      notes.push('The body reads from a file (@name); the builder keeps the file name, not its contents.')
+      notes.push(
+        'The body reads from a file (@name), which the builder cannot do; the new command sends the text "@name" as is.',
+      )
     }
   }
+  queryAdditions.push(...urlQueries)
   if (queryAdditions.length > 0) finalUrl = appendRawQuery(finalUrl, queryAdditions.join('&'))
 
   const method = resolveMethod(explicitMethod, {
@@ -713,7 +793,8 @@ function parseAuthorizationHeader(value: string): AuthConfig | null {
         Uint8Array.from(binary, (char) => char.charCodeAt(0)),
       )
       const colon = decoded.indexOf(':')
-      if (colon === -1) return null
+      // "Basic Og==" (":") has nothing the Auth block would send.
+      if (colon === -1 || decoded === ':') return null
       return { scheme: 'basic', username: decoded.slice(0, colon), password: decoded.slice(colon + 1), token: '' }
     } catch {
       return null
@@ -728,8 +809,8 @@ function parseAuthorizationHeader(value: string): AuthConfig | null {
  * can't read it). */
 function encodeDataUrlencode(value: string): { value: string; fromFile: boolean } {
   const eq = value.indexOf('=')
-  const at = value.indexOf('@')
-  if (at !== -1 && (eq === -1 || at < eq)) return { value, fromFile: true }
+  // "name@file" only counts when there is no "=": "a@b=c" is name "a@b".
+  if (eq === -1 && value.includes('@')) return { value, fromFile: true }
   if (eq === -1) return { value: encodeForm(value), fromFile: false }
   const name = value.slice(0, eq)
   const content = encodeForm(value.slice(eq + 1))
@@ -739,6 +820,8 @@ function encodeDataUrlencode(value: string): { value: string; fromFile: boolean 
 /** curl's URL-encoding: everything but unreserved characters, spaces as
  * `%20`. */
 function encodeForm(value: string): string {
+  // A lone surrogate (from a $'\uD800' escape) makes encodeURIComponent throw.
+  if (/[\uD800-\uDFFF]/u.test(value)) throw new CurlParseError('The command contains text that cannot be URL-encoded.')
   return encodeURIComponent(value).replace(/[!'()*]/g, (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`)
 }
 
@@ -771,6 +854,13 @@ function resolveMethod(
   const inferred: HttpMethod = context.useHead ? 'HEAD' : context.useGet ? 'GET' : context.hasBody ? 'POST' : 'GET'
   if (explicit === null) return { value: inferred }
   const upper = explicit.toUpperCase()
-  if ((HTTP_METHODS as readonly string[]).includes(upper)) return { value: upper as HttpMethod }
+  if ((HTTP_METHODS as readonly string[]).includes(upper)) {
+    // -I with another -X method fetches headers only but sends that method;
+    // the builder can't express both, so the method wins and that is said.
+    if (context.useHead && upper !== 'HEAD') {
+      return { value: upper as HttpMethod, note: `-I (headers only) was dropped; the request is kept as ${upper}.` }
+    }
+    return { value: upper as HttpMethod }
+  }
   return { value: inferred, note: `The builder has no ${explicit} method; it was imported as ${inferred}.` }
 }
