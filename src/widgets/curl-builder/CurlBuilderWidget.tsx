@@ -1,6 +1,6 @@
-import { useId, useMemo, type ReactNode } from 'react'
+import { useId, useMemo, useState, type ClipboardEvent, type ReactNode } from 'react'
 import { nanoid } from 'nanoid'
-import { Plus, X } from 'lucide-react'
+import { ClipboardPaste, Plus, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
@@ -26,6 +26,7 @@ import {
   type HttpMethod,
   type KeyValueEntry,
 } from './curlCommand'
+import { CurlParseError, parseCurlCommand } from './curlImport'
 
 // Stable references (never recreated on render) so an untouched field keeps
 // pointing at the exact same default — that identity is how each field's
@@ -94,6 +95,48 @@ export default function CurlBuilderWidget({ instanceId }: WidgetProps) {
   )
 
   const urlId = useId()
+  const importId = useId()
+
+  // The import panel is a passing step, not part of the request being
+  // built, so it lives in plain component state rather than widget state.
+  const [importOpen, setImportOpen] = useState(false)
+  const [importText, setImportText] = useState('')
+  const [importError, setImportError] = useState<string | null>(null)
+  const [importNotes, setImportNotes] = useState<string[]>([])
+
+  /** Replaces the whole request with a parsed command. Returns whether it
+   * worked, so a paste into the URL field can fall back to a plain paste. */
+  const importCommand = (text: string): boolean => {
+    try {
+      const { request: parsed, notes } = parseCurlCommand(text)
+      setMethod(parsed.method)
+      setUrl(parsed.url)
+      setHeaders(parsed.headers)
+      setQueryParams(parsed.queryParams)
+      setCookies(parsed.cookies)
+      setFormFields(parsed.formFields)
+      setBody(parsed.body)
+      setAuth(parsed.auth)
+      setFlagIds(parsed.flagIds)
+      setImportNotes(notes)
+      setImportError(null)
+      setImportText('')
+      setImportOpen(false)
+      return true
+    } catch (error) {
+      if (!(error instanceof CurlParseError)) throw error
+      setImportError(error.message)
+      return false
+    }
+  }
+
+  // Pasting a whole curl command into the URL field imports it, since
+  // that is where people tend to paste first.
+  const handleUrlPaste = (event: ClipboardEvent<HTMLInputElement>) => {
+    const text = event.clipboardData.getData('text')
+    if (!/^\s*(\$\s+)?curl\s/.test(text)) return
+    if (importCommand(text)) event.preventDefault()
+  }
 
   const request: CurlRequest = useMemo(
     () => ({ method, url, headers, queryParams, cookies, formFields, body, auth, flagIds }),
@@ -136,12 +179,97 @@ export default function CurlBuilderWidget({ instanceId }: WidgetProps) {
               options={HTTP_METHODS.map((m) => ({ label: m, value: m }))}
               className="flex-wrap"
             />
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              className="ml-auto shrink-0"
+              aria-expanded={importOpen}
+              aria-controls={importId}
+              title="Paste a curl command to fill in the builder"
+              onClick={() => {
+                setImportOpen((open) => !open)
+                setImportError(null)
+              }}
+            >
+              <ClipboardPaste className="size-3" />
+              Import
+            </Button>
           </div>
+
+          {importOpen && (
+            <form
+              id={importId}
+              className="flex shrink-0 flex-col gap-1 rounded-md border border-border p-1.5"
+              onSubmit={(event) => {
+                event.preventDefault()
+                importCommand(importText)
+              }}
+            >
+              <Textarea
+                value={importText}
+                onChange={(event) => {
+                  setImportText(event.target.value)
+                  setImportError(null)
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+                    event.preventDefault()
+                    importCommand(importText)
+                  }
+                }}
+                placeholder={"curl 'https://api.example.com/users' -H 'Accept: application/json'"}
+                spellCheck={false}
+                autoFocus
+                aria-label="curl command to import"
+                className="h-24 resize-none font-mono text-[11px] field-sizing-fixed"
+              />
+              {importError && <ErrorMessage>{importError}</ErrorMessage>}
+              <div className="flex items-center gap-1">
+                <p className="mr-auto text-[11px] text-muted-foreground">Replaces the current request.</p>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  onClick={() => {
+                    setImportOpen(false)
+                    setImportError(null)
+                  }}
+                >
+                  Cancel
+                </Button>
+                <Button type="submit" size="xs" disabled={importText.trim() === ''}>
+                  Import command
+                </Button>
+              </div>
+            </form>
+          )}
+
+          {importNotes.length > 0 && (
+            <div className="flex shrink-0 items-center gap-1 rounded-md border border-border bg-muted/40 p-1.5 text-[11px] text-muted-foreground">
+              <ul className="flex flex-1 flex-col gap-0.5" aria-label="Import notes">
+                {importNotes.map((note) => (
+                  <li key={note}>{note}</li>
+                ))}
+              </ul>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                onClick={() => setImportNotes([])}
+                aria-label="Dismiss import notes"
+                className="shrink-0"
+              >
+                <X className="size-3" />
+              </Button>
+            </div>
+          )}
           <Input
             id={urlId}
             value={url}
             onChange={(event) => setUrl(event.target.value)}
-            placeholder="https://api.example.com/resource"
+            onPaste={handleUrlPaste}
+            placeholder="https://api.example.com/resource or paste a curl command"
             spellCheck={false}
             aria-label="URL"
             className="font-mono"
