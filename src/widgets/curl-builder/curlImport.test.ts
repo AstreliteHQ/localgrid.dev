@@ -259,6 +259,14 @@ describe('parseCurlCommand', () => {
     expect(buildCurlCommand(request, 'single-line')).toContain("--form-string 'note=@home'")
   })
 
+  it('keeps an imported --form-string value with ;type= literal in the new command', () => {
+    const { request } = parse(`curl --form-string 'msg=hello;type=text/plain' https://x.test`)
+    expect(request.formFields[0]).toMatchObject({ name: 'msg', value: 'hello;type=text/plain', isFile: false })
+    const command = buildCurlCommand(request, 'single-line')
+    expect(command).toContain("--form-string 'msg=hello;type=text/plain'")
+    expect(command).not.toContain('-F ')
+  })
+
   it('imports only the first request of a --next chain', () => {
     const { request, notes } = parse(`curl https://a.test --next -X PUT -u ada:pw https://b.test`)
     expect(request).toMatchObject({ url: 'https://a.test', method: 'GET', auth: null })
