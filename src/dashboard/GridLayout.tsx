@@ -3,6 +3,7 @@ import ReactGridLayout, { useContainerWidth, verticalCompactor, type Layout } fr
 import 'react-grid-layout/css/styles.css'
 import 'react-resizable/css/styles.css'
 import './grid-placeholder.css'
+import './widget-drop.css'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { useWidgetDragStore } from '@/sidebar/useWidgetDragStore'
 import { ConnectMenu } from '@/flow/ConnectMenu'
