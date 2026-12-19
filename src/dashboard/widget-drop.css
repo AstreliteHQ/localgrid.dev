@@ -1,0 +1,61 @@
+/* Plays once when a widget is created (see newWidgets.ts): it falls in,
+ * squashes on landing, hops and settles, while a ring flashes around it.
+ * Only transform and opacity are animated, so it runs on the compositor and
+ * stays smooth while the widget's own code is still loading. */
+@media (prefers-reduced-motion: no-preference) {
+  .widget-drop {
+    transform-origin: 50% 100%;
+    animation: widget-drop 460ms;
+  }
+
+  /* Ends at its natural size, inside the grid gap, so it never overflows. */
+  .widget-drop::after {
+    content: '';
+    position: absolute;
+    inset: -7px;
+    border: 2px solid var(--color-blue-400);
+    border-radius: calc(var(--radius) + 7px);
+    opacity: 0;
+    pointer-events: none;
+    animation: widget-drop-ring 420ms ease-out 190ms;
+  }
+}
+
+/* Each easing applies up to the next keyframe: speeding up while falling,
+ * slowing down after each contact. */
+@keyframes widget-drop {
+  0% {
+    opacity: 0;
+    transform: translateY(-36px) scale(var(--drop-scale));
+    animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.6);
+  }
+  25% {
+    opacity: 1;
+  }
+  42% {
+    transform: translateY(0) scale(1);
+    animation-timing-function: ease-out;
+  }
+  56% {
+    transform: scale(1.008, 0.965);
+    animation-timing-function: ease-in-out;
+  }
+  76% {
+    transform: translateY(-4px) scale(0.998, 1.006);
+    animation-timing-function: ease-in;
+  }
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes widget-drop-ring {
+  0% {
+    opacity: 0.7;
+    transform: scale(0.97);
+  }
+  100% {
+    opacity: 0;
+    transform: none;
+  }
+}

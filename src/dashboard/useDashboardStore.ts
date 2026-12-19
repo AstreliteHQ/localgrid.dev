@@ -7,6 +7,7 @@ import { useWidgetStateStore } from '@/widgets/useWidgetState'
 import { useFlowStore } from '@/flow/useFlowStore'
 import type { Link } from '@/flow/linkGraph'
 import type { Dashboard, DashboardWidgetInstance } from '@/types/layout'
+import { markWidgetNew } from './newWidgets'
 import { DASHBOARD_STORAGE_KEY, DASHBOARD_STORAGE_VERSION } from './persistence'
 import { findFreeSlot, nextAvailableY } from './placement'
 
@@ -235,11 +236,13 @@ export const useDashboardStore = create<DashboardState>()(
       addWidget: (dashboardId, widgetId) => {
         const definition = getWidgetDefinition(widgetId)
         if (!definition) return
+        const instanceId = nanoid(8)
+        markWidgetNew(instanceId)
         set((state) => ({
           dashboards: updateDashboardWidgets(state.dashboards, dashboardId, (widgets) => [
             ...widgets,
             {
-              instanceId: nanoid(8),
+              instanceId,
               widgetId,
               x: 0,
               y: nextAvailableY(widgets),
@@ -252,10 +255,12 @@ export const useDashboardStore = create<DashboardState>()(
 
       addWidgetAt: (dashboardId, widgetId, position) => {
         if (!getWidgetDefinition(widgetId)) return
+        const instanceId = nanoid(8)
+        markWidgetNew(instanceId)
         set((state) => ({
           dashboards: updateDashboardWidgets(state.dashboards, dashboardId, (widgets) => [
             ...widgets,
-            { instanceId: nanoid(8), widgetId, ...position },
+            { instanceId, widgetId, ...position },
           ]),
         }))
       },
@@ -266,6 +271,7 @@ export const useDashboardStore = create<DashboardState>()(
         set((state) => ({
           dashboards: updateDashboardWidgets(state.dashboards, dashboardId, (widgets) => {
             if (widgets.some((widget) => widget.instanceId === instanceId)) return widgets
+            markWidgetNew(instanceId)
             const data = ephemeralData(widgetId, instanceId)
             return [
               ...widgets,
@@ -288,6 +294,7 @@ export const useDashboardStore = create<DashboardState>()(
         const original = dashboard?.widgets.find((widget) => widget.instanceId === instanceId)
         if (!original) return
         const newInstanceId = nanoid(8)
+        markWidgetNew(newInstanceId)
         set((state) => ({
           dashboards: updateDashboardWidgets(state.dashboards, dashboardId, (widgets) => [
             ...widgets,
