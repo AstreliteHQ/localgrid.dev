@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.13.0](https://github.com/AstreliteHQ/localgrid.dev/compare/v0.12.0...v0.13.0) (2026-12-17)
+
+
+### Features
+
+* **curl-builder:** import an existing curl command ([#164](https://github.com/AstreliteHQ/localgrid.dev/issues/164)) ([6634670](https://github.com/AstreliteHQ/localgrid.dev/commit/6634670bede6c8b583439a63a9fc5cffbd3b4831))
+* **curl-builder:** let body and command fill the widget, side by side when wide ([#162](https://github.com/AstreliteHQ/localgrid.dev/issues/162)) ([eb8a3fe](https://github.com/AstreliteHQ/localgrid.dev/commit/eb8a3fe8a2c8378e05948432653460f75b72a858))
+
+
+### Bug Fixes
+
+* **dashboard:** accept sidebar drops anywhere in the visible grid area ([#160](https://github.com/AstreliteHQ/localgrid.dev/issues/160)) ([6c1bc69](https://github.com/AstreliteHQ/localgrid.dev/commit/6c1bc69edbf33c753a2a7c60812ed36e34b5a213))
+* keep scratchpad selection when a drag ends in the padding ([#163](https://github.com/AstreliteHQ/localgrid.dev/issues/163)) ([fcf2934](https://github.com/AstreliteHQ/localgrid.dev/commit/fcf2934410150b2b992fca36a105e5620f8ef211))
+
 ## [0.12.0](https://github.com/AstreliteHQ/localgrid.dev/compare/v0.11.0...v0.12.0) (2026-12-04)
 
 
