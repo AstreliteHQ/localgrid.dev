@@ -171,8 +171,18 @@ export function GridLayout({ dashboardId }: GridLayoutProps) {
           // compactor isn't a stable fixed point for every arrangement, so
           // writing it straight back to the store can bounce between two
           // layouts forever (Maximum update depth exceeded).
-          onDragStop={(layout) => applyLayoutUpdate(dashboardId, layout)}
-          onResizeStop={(layout) => applyLayoutUpdate(dashboardId, layout)}
+          // Also track the settled layout here: onDrag reports the raw,
+          // uncompacted position under the pointer, and when the compactor
+          // puts the widget back where the gesture started, react-grid-layout
+          // skips onLayoutChange, so wires would stay at the drop point.
+          onDragStop={(layout) => {
+            trackLayout(layout)
+            applyLayoutUpdate(dashboardId, layout)
+          }}
+          onResizeStop={(layout) => {
+            trackLayout(layout)
+            applyLayoutUpdate(dashboardId, layout)
+          }}
           onLayoutChange={trackLayout}
           onDrag={trackLayout}
           onResize={trackLayout}
