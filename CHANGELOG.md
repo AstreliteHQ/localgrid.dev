@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.14.0](https://github.com/AstreliteHQ/localgrid.dev/compare/v0.13.0...v0.14.0) (2026-12-20)
+
+
+### Features
+
+* add widget drag and drop animation at init ([#168](https://github.com/AstreliteHQ/localgrid.dev/issues/168)) ([716dd71](https://github.com/AstreliteHQ/localgrid.dev/commit/716dd7117400f4bb12572d7fdd0a702637a21b12))
+
+
+### Bug Fixes
+
+* **flow:** repaint wires when a dropped widget settles back in place ([#170](https://github.com/AstreliteHQ/localgrid.dev/issues/170)) ([f89b5be](https://github.com/AstreliteHQ/localgrid.dev/commit/f89b5befad7ea640c6c1e1a26e8aeae4ba6de9f0))
+
+
+### Dependencies
+
+* bump the codemirror group across 1 directory with 7 updates ([#167](https://github.com/AstreliteHQ/localgrid.dev/issues/167)) ([7d370ed](https://github.com/AstreliteHQ/localgrid.dev/commit/7d370ed9044ea673a8f6a47d05e109ae122c2cc9))
+
 ## [0.13.0](https://github.com/AstreliteHQ/localgrid.dev/compare/v0.12.0...v0.13.0) (2026-12-17)
 
 
