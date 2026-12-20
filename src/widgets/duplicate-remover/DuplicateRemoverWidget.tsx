@@ -70,13 +70,18 @@ export default function DuplicateRemoverWidget({ instanceId }: WidgetProps) {
 
   return (
     <div className="flex h-full flex-col gap-2 text-xs">
-      <InputSlot input="input" className="flex flex-1 flex-col">
+      {/* The input and the result share whatever height the widget has.
+       * min-h-0 lets the flex items shrink below their content, and
+       * field-sizing-fixed stops the textarea from growing with every
+       * pasted line, so a long list scrolls inside the box instead of
+       * pushing the widget taller. */}
+      <InputSlot input="input" className="flex min-h-0 flex-1 flex-col">
         <Textarea
           value={input}
           onChange={(event) => setInput(event.target.value)}
           placeholder="Paste a list, one item per line…"
           spellCheck={false}
-          className="h-16 w-full flex-1 resize-none p-2 font-mono text-xs"
+          className="min-h-16 w-full flex-1 resize-none p-2 font-mono text-xs field-sizing-fixed"
         />
       </InputSlot>
 
@@ -148,7 +153,7 @@ export default function DuplicateRemoverWidget({ instanceId }: WidgetProps) {
             value={output}
             placeholder="Unique items"
             spellCheck={false}
-            className="h-full w-full resize-none border-border bg-background p-2 pr-16 font-mono text-xs dark:bg-muted/40"
+            className="h-full min-h-16 w-full resize-none border-border bg-background p-2 pr-16 font-mono text-xs field-sizing-fixed dark:bg-muted/40"
           />
           <CopyButton value={output} className="absolute right-1 top-1" />
         </OutputSlot>
