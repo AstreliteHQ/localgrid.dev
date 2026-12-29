@@ -123,15 +123,18 @@ export function ReceivePanel({ instanceId }: WidgetProps) {
   useWakeLock(stream !== null)
 
   // Attach the stream to the video, and stop it when replaced or unmounted.
+  // Cleanup is registered even without a video, so no camera is left running.
   useEffect(() => {
+    if (!stream) return
     const video = videoRef.current
-    if (!stream || !video) return
     streamRef.current = stream
-    video.srcObject = stream
-    video.play()?.catch(() => {})
+    if (video) {
+      video.srcObject = stream
+      video.play()?.catch(() => {})
+    }
     return () => {
       stream.getTracks().forEach((track) => track.stop())
-      video.srcObject = null
+      if (video) video.srcObject = null
       if (streamRef.current === stream) streamRef.current = null
     }
   }, [stream])
@@ -266,7 +269,7 @@ export function ReceivePanel({ instanceId }: WidgetProps) {
   const receiveAnother = () => {
     startOver()
     setReceived(null)
-    void startCamera()
+    if (formatsOk) void startCamera()
   }
 
   const preview = useMemo(() => (received ? textPreview(received) : null), [received])
@@ -410,7 +413,12 @@ export function ReceivePanel({ instanceId }: WidgetProps) {
           <p>
             On the other device, open this widget, choose Send and start sending. Then point this camera at the code.
           </p>
-          <Button type="button" onClick={() => void startCamera()} disabled={starting} className="gap-1.5">
+          <Button
+            type="button"
+            onClick={() => void startCamera()}
+            disabled={starting || formatsOk !== true}
+            className="gap-1.5"
+          >
             <Camera />
             {starting ? 'Starting camera…' : 'Start camera'}
           </Button>

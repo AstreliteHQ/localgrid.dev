@@ -148,6 +148,28 @@ describe('QrFileTransferWidget, receiving', () => {
     return stop
   }
 
+  /** The button stays disabled until the QR support check answers. */
+  async function startCamera(user: ReturnType<typeof userEvent.setup>) {
+    const button = await screen.findByRole('button', { name: /start camera/i })
+    await waitFor(() => expect(button).toBeEnabled(), WAIT)
+    await user.click(button)
+  }
+
+  it('does not open the camera before the QR support check answers', async () => {
+    stubCamera(() => null)
+    let answer!: (formats: string[]) => void
+    window.BarcodeDetector!.getSupportedFormats = () => new Promise((resolve) => (answer = resolve))
+
+    const user = userEvent.setup()
+    renderWidget()
+    await user.click(screen.getByRole('button', { name: 'Receive' }))
+    expect(screen.getByRole('button', { name: /start camera/i })).toBeDisabled()
+
+    await act(async () => answer([]))
+    expect(screen.getByText(/cannot read qr codes/i)).toBeInTheDocument()
+    expect(navigator.mediaDevices.getUserMedia).not.toHaveBeenCalled()
+  })
+
   it('shows which chunks are still missing', async () => {
     const encoder = createEncoder(
       packFile({
@@ -163,7 +185,7 @@ describe('QrFileTransferWidget, receiving', () => {
     const user = userEvent.setup()
     renderWidget()
     await user.click(screen.getByRole('button', { name: 'Receive' }))
-    await user.click(await screen.findByRole('button', { name: /start camera/i }))
+    await startCamera(user)
 
     const bar = await screen.findByRole('progressbar', { name: 'Chunks received' }, WAIT)
     await waitFor(
@@ -190,7 +212,7 @@ describe('QrFileTransferWidget, receiving', () => {
     const user = userEvent.setup()
     renderWidget()
     await user.click(screen.getByRole('button', { name: 'Receive' }))
-    await user.click(await screen.findByRole('button', { name: /start camera/i }))
+    await startCamera(user)
 
     expect(await screen.findByText('notes.txt', {}, WAIT)).toBeInTheDocument()
     expect(screen.getByLabelText('Received text')).toHaveTextContent('line of text')
@@ -210,12 +232,12 @@ describe('QrFileTransferWidget, receiving', () => {
     const user = userEvent.setup()
     const { unmount } = renderWidget()
     await user.click(screen.getByRole('button', { name: 'Receive' }))
-    await user.click(await screen.findByRole('button', { name: /start camera/i }))
+    await startCamera(user)
     await screen.findByText('2 decoded', {}, WAIT)
 
     unmount()
     render(<QrFileTransferWidget instanceId={`qr-transfer-${instance}`} mode="overlay" />)
-    await user.click(await screen.findByRole('button', { name: /start camera/i }))
+    await startCamera(user)
     expect(await screen.findByText('2 decoded', {}, WAIT)).toBeInTheDocument()
 
     // Only the chunks the first mount never saw.
@@ -231,7 +253,7 @@ describe('QrFileTransferWidget, receiving', () => {
     const user = userEvent.setup()
     renderWidget()
     await user.click(screen.getByRole('button', { name: 'Receive' }))
-    await user.click(await screen.findByRole('button', { name: /start camera/i }))
+    await startCamera(user)
     const switchButton = await screen.findByRole('button', { name: /switch camera/i })
 
     const lateStop = vi.fn()
