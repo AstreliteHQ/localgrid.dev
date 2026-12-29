@@ -81,7 +81,7 @@ export function SendPanel({ instanceId }: WidgetProps) {
   const [sending, setSending] = useWidgetState(instanceId, 'sending', false)
   const [paused, setPaused] = useWidgetState(instanceId, 'paused', false)
   const [prepared, setPrepared] = useState<Prepared | null>(null)
-  const [seq, setSeq] = useState(0)
+  const [seq, setSeq] = useWidgetState(instanceId, 'seq', 0)
   const [dragging, setDragging] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
   const textNameId = useId()
@@ -127,7 +127,7 @@ export function SendPanel({ instanceId }: WidgetProps) {
       if (!document.hidden) setSeq((value) => value + 1)
     }, 1000 / FPS[speed])
     return () => clearInterval(timer)
-  }, [live, paused, speed])
+  }, [live, paused, speed, setSeq])
 
   const frame = useMemo(() => encoder?.frame(seq) ?? '', [encoder, seq])
 

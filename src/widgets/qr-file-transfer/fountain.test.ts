@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { encodeBase45 } from './base45'
+import { CHUNK_BYTES } from './transferState'
 import {
   CHUNK_DECODED,
   CHUNK_MISSING,
@@ -6,6 +8,7 @@ import {
   createEncoder,
   FountainDecoder,
   FRAME_PREFIX,
+  MAX_CHUNK_COUNT,
   MAX_PAYLOAD_BYTES,
   parseFrame,
 } from './fountain'
@@ -24,6 +27,18 @@ function shuffled<T>(items: T[], seed: number): T[] {
     ;[out[index], out[swap]] = [out[swap], out[index]]
   }
   return out
+}
+
+/** A frame with hand-picked header values and a zeroed payload. */
+function craftFrame(sessionId: number, chunkCount: number, chunkSize: number, totalLength: number, seq: number) {
+  const packet = new Uint8Array(16 + chunkSize)
+  const view = new DataView(packet.buffer)
+  view.setUint32(0, sessionId)
+  view.setUint16(4, chunkCount)
+  view.setUint16(6, chunkSize)
+  view.setUint32(8, totalLength)
+  view.setUint32(12, seq)
+  return FRAME_PREFIX + encodeBase45(packet)
 }
 
 describe('fountain code', () => {
@@ -112,6 +127,21 @@ describe('fountain code', () => {
     const frame = createEncoder(randomBytes(900, 6), 300).frame(7)
     expect(frame).toMatch(/^[0-9A-Z $%*+\-./:]+$/)
     expect(parseFrame(frame)?.header).toMatchObject({ chunkCount: 3, chunkSize: 300, totalLength: 900, seq: 7 })
+  })
+
+  it('rejects frames whose dimensions differ from the session', () => {
+    const decoder = new FountainDecoder()
+    expect(decoder.push(craftFrame(7, 2, 1, 2, 0))).toBe('progress')
+    expect(decoder.push(craftFrame(7, 2, 200, 201, 1))).toBe('foreign')
+    expect(decoder.rank).toBe(1)
+    expect(decoder.push(craftFrame(7, 2, 1, 2, 1))).toBe('complete')
+  })
+
+  it('caps the chunk count at what the sender can produce', () => {
+    expect(Math.ceil(MAX_PAYLOAD_BYTES / Math.min(...Object.values(CHUNK_BYTES)))).toBe(MAX_CHUNK_COUNT)
+    expect(parseFrame(craftFrame(7, MAX_CHUNK_COUNT, 1, MAX_CHUNK_COUNT, 0))).not.toBeNull()
+    expect(parseFrame(craftFrame(7, MAX_CHUNK_COUNT + 1, 1, MAX_CHUNK_COUNT + 1, 0))).toBeNull()
+    expect(() => createEncoder(new Uint8Array(MAX_CHUNK_COUNT + 1), 1)).toThrow()
   })
 
   it('refuses payloads over the limit', () => {

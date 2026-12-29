@@ -75,7 +75,7 @@ to another browser. Loading a file also asks before it replaces your dashboards.
 
 ## Widgets
 
-49 tools across 11 categories, and growing.
+49 tools across 12 categories, and growing.
 
 | Category   | Widgets                                                                                                                                       |
 | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------- |

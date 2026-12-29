@@ -31,3 +31,6 @@ export const FRAME_SIZE_OPTIONS: { label: string; value: FrameSize }[] = [
 ]
 
 export type ReceivedFile = TransferFile
+
+/** Default for the receiver's accepted frames. Shared so the reference is stable. */
+export const NO_FRAMES: readonly string[] = []

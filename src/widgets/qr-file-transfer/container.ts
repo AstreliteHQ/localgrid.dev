@@ -37,14 +37,9 @@ export function crc32(bytes: Uint8Array): number {
 
 /** UTF-8 bytes of `text`, cut on a character boundary to fit one length byte. */
 function encodeField(text: string): Uint8Array {
-  const encoder = new TextEncoder()
-  let chars = [...text]
-  let bytes = encoder.encode(text)
-  while (bytes.length > MAX_FIELD_BYTES) {
-    chars = chars.slice(0, -1)
-    bytes = encoder.encode(chars.join(''))
-  }
-  return bytes
+  const buffer = new Uint8Array(MAX_FIELD_BYTES)
+  const { written } = new TextEncoder().encodeInto(text, buffer)
+  return buffer.subarray(0, written)
 }
 
 /** Serializes a file, deflating it when that makes it smaller, and appends a

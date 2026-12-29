@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { hasAnyDirtyWidget } from '@/widgets/useWidgetDirty'
 import QrFileTransferWidget from './QrFileTransferWidget'
 import { packFile } from './container'
 import { createEncoder } from './fountain'
@@ -69,6 +70,40 @@ describe('QrFileTransferWidget, sending', () => {
 
     expect(await screen.findByText(/too large/i, {}, WAIT)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /start sending/i })).toBeDisabled()
+  })
+})
+
+describe('QrFileTransferWidget, state', () => {
+  it('counts the role and the source as unsaved changes', async () => {
+    const user = userEvent.setup()
+    renderWidget()
+    expect(hasAnyDirtyWidget()).toBe(false)
+
+    await user.click(screen.getByRole('button', { name: 'Text' }))
+    expect(hasAnyDirtyWidget()).toBe(true)
+    await user.click(screen.getByRole('button', { name: 'File' }))
+    expect(hasAnyDirtyWidget()).toBe(false)
+
+    await user.click(screen.getByRole('button', { name: 'Receive' }))
+    expect(hasAnyDirtyWidget()).toBe(true)
+  })
+
+  it('keeps a paused transfer on its frame across a remount', async () => {
+    const user = userEvent.setup()
+    const { unmount } = renderWidget()
+    await user.click(screen.getByRole('button', { name: 'Text' }))
+    fireEvent.change(screen.getByLabelText('Text to send'), { target: { value: incompressibleText(20_000) } })
+    await screen.findByText(/sent as \d+ frames/, {}, WAIT)
+    await user.click(screen.getByRole('button', { name: /start sending/i }))
+    await screen.findByText(/^Frame [2-9] of/, {}, WAIT)
+    await user.click(screen.getByRole('button', { name: 'Pause' }))
+    const paused = screen.getByText(/^Frame \d+ of/).textContent!
+
+    unmount()
+    render(<QrFileTransferWidget instanceId={`qr-transfer-${instance}`} mode="overlay" />)
+
+    expect(await screen.findByText(paused, {}, WAIT)).toBeInTheDocument()
+    expect(paused).not.toMatch(/^Frame 1 /)
   })
 })
 
@@ -161,5 +196,73 @@ describe('QrFileTransferWidget, receiving', () => {
     expect(screen.getByLabelText('Received text')).toHaveTextContent('line of text')
     expect(screen.getByRole('button', { name: 'Download' })).toBeInTheDocument()
     expect(stop).toHaveBeenCalled()
+  })
+
+  it('keeps received chunks across a remount and finishes from there', async () => {
+    const encoder = createEncoder(
+      packFile({ name: 'half.txt', type: 'text/plain', bytes: new TextEncoder().encode(incompressibleText(1000)) }),
+      200,
+    )
+    const missing = Array.from({ length: encoder.chunkCount }, (_, seq) => seq).filter((seq) => seq !== 0 && seq !== 2)
+    let queue = [0, 2]
+    stubCamera(() => (queue.length > 0 ? encoder.frame(queue.shift()!) : null))
+
+    const user = userEvent.setup()
+    const { unmount } = renderWidget()
+    await user.click(screen.getByRole('button', { name: 'Receive' }))
+    await user.click(await screen.findByRole('button', { name: /start camera/i }))
+    await screen.findByText('2 decoded', {}, WAIT)
+
+    unmount()
+    render(<QrFileTransferWidget instanceId={`qr-transfer-${instance}`} mode="overlay" />)
+    await user.click(await screen.findByRole('button', { name: /start camera/i }))
+    expect(await screen.findByText('2 decoded', {}, WAIT)).toBeInTheDocument()
+
+    // Only the chunks the first mount never saw.
+    queue = missing
+    expect(await screen.findByText('half.txt', {}, WAIT)).toBeInTheDocument()
+  })
+
+  /** Opens the camera, then leaves a camera switch waiting. Resolve it with `grant`. */
+  async function startPendingSwitch(frames: () => string | null) {
+    stubCamera(frames)
+    const devices = ['a', 'b'].map((deviceId) => ({ kind: 'videoinput', deviceId }))
+    vi.mocked(navigator.mediaDevices.enumerateDevices).mockResolvedValue(devices as MediaDeviceInfo[])
+    const user = userEvent.setup()
+    renderWidget()
+    await user.click(screen.getByRole('button', { name: 'Receive' }))
+    await user.click(await screen.findByRole('button', { name: /start camera/i }))
+    const switchButton = await screen.findByRole('button', { name: /switch camera/i })
+
+    const lateStop = vi.fn()
+    const late = { getTracks: () => [{ stop: lateStop }], getVideoTracks: () => [] } as unknown as MediaStream
+    let resolve!: (stream: MediaStream) => void
+    vi.mocked(navigator.mediaDevices.getUserMedia).mockReturnValue(new Promise((done) => (resolve = done)))
+    await user.click(switchButton)
+    return { user, lateStop, grant: () => act(async () => resolve(late)) }
+  }
+
+  it('does not restart the camera when a switch resolves after Stop camera', async () => {
+    const { user, lateStop, grant } = await startPendingSwitch(() => null)
+    await user.click(screen.getByRole('button', { name: /stop camera/i }))
+    await grant()
+
+    expect(lateStop).toHaveBeenCalled()
+    expect(screen.queryByLabelText('Camera preview')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /start camera/i })).toBeEnabled()
+  })
+
+  it('releases a camera that arrives after the file is complete', async () => {
+    const encoder = createEncoder(
+      packFile({ name: 'done.txt', type: 'text/plain', bytes: new TextEncoder().encode('done') }),
+      200,
+    )
+    let visible = false
+    const { lateStop, grant } = await startPendingSwitch(() => (visible ? encoder.frame(0) : null))
+    visible = true
+    await screen.findByText('done.txt', {}, WAIT)
+    await grant()
+
+    expect(lateStop).toHaveBeenCalled()
   })
 })

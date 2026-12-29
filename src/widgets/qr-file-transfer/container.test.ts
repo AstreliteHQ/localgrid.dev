@@ -32,6 +32,13 @@ describe('packFile and unpackFile', () => {
     expect(unpackFile(packFile({ name: 'ça.txt', type: 'text/plain', bytes: new Uint8Array() })).name).toBe('ça.txt')
   })
 
+  it('fills the whole field when cutting a very long name', () => {
+    const cut = (name: string) => unpackFile(packFile({ name, type: '', bytes: new Uint8Array() })).name
+    expect(cut('a'.repeat(100_000))).toBe('a'.repeat(255))
+    // Four bytes each, so 63 fit and the 64th must not be split.
+    expect(cut('\u{1F600}'.repeat(100))).toBe('\u{1F600}'.repeat(63))
+  })
+
   it('rejects a corrupted byte', () => {
     const packed = packFile({ name: 'a.txt', type: 'text/plain', bytes: new TextEncoder().encode('abc'.repeat(50)) })
     packed[8] ^= 0x40

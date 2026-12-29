@@ -9,7 +9,7 @@ import type { WidgetProps } from '@/widgets/types'
 import { ChunkBar } from './ChunkBar'
 import { unpackFile } from './container'
 import { FountainDecoder } from './fountain'
-import type { ReceivedFile } from './transferState'
+import { NO_FRAMES, type ReceivedFile } from './transferState'
 import { useWakeLock } from './useWakeLock'
 
 const MAX_PREVIEW_BYTES = 16_000
@@ -26,6 +26,16 @@ interface Progress {
 }
 
 const EMPTY_PROGRESS: Progress = { rank: 0, chunkCount: 0, totalLength: 0, chunks: new Uint8Array(), foreign: false }
+
+function progressOf(decoder: FountainDecoder, foreign: boolean): Progress {
+  return {
+    rank: decoder.rank,
+    chunkCount: decoder.session?.chunkCount ?? 0,
+    totalLength: decoder.session?.totalLength ?? 0,
+    chunks: decoder.chunkStates(),
+    foreign,
+  }
+}
 
 function describeCameraError(cause: unknown): string {
   const name = cause instanceof DOMException ? cause.name : ''
@@ -66,25 +76,32 @@ function downloadFile(file: ReceivedFile) {
 
 export function ReceivePanel({ instanceId }: WidgetProps) {
   const [received, setReceived] = useWidgetState<ReceivedFile | null>(instanceId, 'received', null)
+  // Every frame that added data, so a remount can rebuild the decoder.
+  const [frames, setFrames] = useWidgetState<readonly string[]>(instanceId, 'frames', NO_FRAMES)
+  const [restored] = useState(() => {
+    const decoder = new FountainDecoder()
+    for (const frame of frames) decoder.push(frame)
+    return decoder
+  })
   const [stream, setStream] = useState<MediaStream | null>(null)
   const [starting, setStarting] = useState(false)
   const [cameraError, setCameraError] = useState<string | null>(null)
   const [damaged, setDamaged] = useState(false)
   const [cameras, setCameras] = useState<string[]>([])
-  const [progress, setProgress] = useState<Progress>(EMPTY_PROGRESS)
+  const [progress, setProgress] = useState<Progress>(() => progressOf(restored, false))
   const [formatsOk, setFormatsOk] = useState<boolean | null>(null)
   const videoRef = useRef<HTMLVideoElement>(null)
   const streamRef = useRef<MediaStream | null>(null)
-  const decoderRef = useRef(new FountainDecoder())
-  const aliveRef = useRef(true)
+  const decoderRef = useRef(restored)
+  // Identifies the latest camera request. Bumping it makes a pending one stale.
+  const requestRef = useRef(0)
 
   const Detector = typeof window === 'undefined' ? undefined : window.BarcodeDetector
   const secure = window.isSecureContext && Boolean(navigator.mediaDevices?.getUserMedia)
 
   useEffect(() => {
-    aliveRef.current = true
     return () => {
-      aliveRef.current = false
+      requestRef.current += 1
     }
   }, [])
 
@@ -131,40 +148,39 @@ export function ReceivePanel({ instanceId }: WidgetProps) {
     const finish = (container: Uint8Array) => {
       try {
         setReceived(unpackFile(container))
+        requestRef.current += 1
+        setStarting(false)
         setStream(null)
       } catch {
         decoderRef.current = new FountainDecoder()
         setDamaged(true)
         setProgress(EMPTY_PROGRESS)
       }
+      setFrames(NO_FRAMES)
     }
 
     const handle = (codes: DetectedBarcode[]) => {
       const decoder = decoderRef.current
+      const accepted: string[] = []
       let foreign = false
       for (const code of codes) {
         const result = decoder.push(code.rawValue)
         if (result === 'foreign') foreign = true
+        if (result === 'progress') accepted.push(code.rawValue)
         if (result === 'complete') {
           finish(decoder.container!)
           return
         }
       }
-      const session = decoder.session
+      if (accepted.length > 0) setFrames((previous) => [...previous, ...accepted])
       setProgress((previous) => {
         const nextForeign = codes.length > 0 ? foreign : previous.foreign
-        const chunkCount = session?.chunkCount ?? 0
+        const chunkCount = decoder.session?.chunkCount ?? 0
         // Chunk states only change when the rank does.
         if (decoder.rank === previous.rank && chunkCount === previous.chunkCount && nextForeign === previous.foreign) {
           return previous
         }
-        return {
-          rank: decoder.rank,
-          chunkCount,
-          totalLength: session?.totalLength ?? 0,
-          chunks: decoder.chunkStates(),
-          foreign: nextForeign,
-        }
+        return progressOf(decoder, nextForeign)
       })
     }
 
@@ -195,9 +211,11 @@ export function ReceivePanel({ instanceId }: WidgetProps) {
       clearTimeout(timer)
       if (frameHandle !== null) video.cancelVideoFrameCallback?.(frameHandle)
     }
-  }, [stream, Detector, setReceived])
+  }, [stream, Detector, setReceived, setFrames])
 
   const startCamera = async (deviceId?: string) => {
+    requestRef.current += 1
+    const request = requestRef.current
     setCameraError(null)
     setStarting(true)
     // Some phones refuse a second camera while the first is still open.
@@ -207,23 +225,29 @@ export function ReceivePanel({ instanceId }: WidgetProps) {
         video: deviceId ? { deviceId: { exact: deviceId } } : { facingMode: 'environment' },
         audio: false,
       })
-      if (!aliveRef.current) {
+      if (request !== requestRef.current) {
         next.getTracks().forEach((track) => track.stop())
         return
       }
       setStream(next)
       const devices = (await navigator.mediaDevices.enumerateDevices?.()) ?? []
-      if (aliveRef.current) {
+      if (request === requestRef.current) {
         setCameras(devices.filter((device) => device.kind === 'videoinput' && device.deviceId).map((d) => d.deviceId))
       }
     } catch (cause) {
-      if (aliveRef.current) {
+      if (request === requestRef.current) {
         setStream(null)
         setCameraError(describeCameraError(cause))
       }
     } finally {
-      if (aliveRef.current) setStarting(false)
+      if (request === requestRef.current) setStarting(false)
     }
+  }
+
+  const stopCamera = () => {
+    requestRef.current += 1
+    setStarting(false)
+    setStream(null)
   }
 
   const switchCamera = () => {
@@ -234,6 +258,7 @@ export function ReceivePanel({ instanceId }: WidgetProps) {
 
   const startOver = () => {
     decoderRef.current = new FountainDecoder()
+    setFrames(NO_FRAMES)
     setProgress(EMPTY_PROGRESS)
     setDamaged(false)
   }
@@ -371,7 +396,7 @@ export function ReceivePanel({ instanceId }: WidgetProps) {
               type="button"
               size="sm"
               variant="ghost"
-              onClick={() => setStream(null)}
+              onClick={stopCamera}
               className="ml-auto h-auto gap-1 px-2 py-1 text-xs text-muted-foreground hover:text-foreground"
             >
               <CameraOff className="size-3.5" />

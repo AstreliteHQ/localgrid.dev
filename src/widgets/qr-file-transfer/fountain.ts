@@ -4,6 +4,10 @@ import { crc32 } from './container'
 /** Largest packed (compressed) file the stream carries. */
 export const MAX_PAYLOAD_BYTES = 128_000
 
+/** Most chunks a transfer may have: a full payload at the smallest frame size.
+ * Keeps a crafted frame from making the receiver track tens of thousands. */
+export const MAX_CHUNK_COUNT = 640
+
 /** Marks a frame as ours, so other QR codes are dropped without decoding. */
 export const FRAME_PREFIX = 'LQ1'
 
@@ -84,6 +88,7 @@ export function createEncoder(container: Uint8Array, chunkSize: number): Encoder
   if (container.length === 0) throw new Error('Nothing to send.')
   if (container.length > MAX_PAYLOAD_BYTES) throw new Error('The file is too large to send.')
   const chunkCount = Math.ceil(container.length / chunkSize)
+  if (chunkCount > MAX_CHUNK_COUNT) throw new Error('The frame size is too small for this file.')
   const sessionId = sessionIdFor(container, chunkSize)
   const chunks = Array.from({ length: chunkCount }, (_, index) => {
     const chunk = new Uint8Array(chunkSize)
@@ -122,6 +127,7 @@ export function parseFrame(text: string): { header: FrameHeader; payload: Uint8A
   const { chunkCount, chunkSize, totalLength } = header
   const valid =
     chunkCount > 0 &&
+    chunkCount <= MAX_CHUNK_COUNT &&
     chunkSize > 0 &&
     packet.length === HEADER_BYTES + chunkSize &&
     totalLength > 0 &&
@@ -192,7 +198,12 @@ export class FountainDecoder {
       const { sessionId, chunkCount, chunkSize, totalLength } = header
       this.session = { sessionId, chunkCount, chunkSize, totalLength }
       this.pivots = new Array(chunkCount)
-    } else if (header.sessionId !== this.session.sessionId) {
+    } else if (
+      header.sessionId !== this.session.sessionId ||
+      header.chunkCount !== this.session.chunkCount ||
+      header.chunkSize !== this.session.chunkSize ||
+      header.totalLength !== this.session.totalLength
+    ) {
       return 'foreign'
     }
     if (this.result) return 'duplicate'
