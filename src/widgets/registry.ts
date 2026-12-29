@@ -36,6 +36,7 @@ import { unixPermissionsDefinition } from './unix-permissions/definition'
 import { timelineBuilderDefinition } from './timeline-builder/definition'
 import { duplicateRemoverDefinition } from './duplicate-remover/definition'
 import { qrCodeDefinition } from './qr-code/definition'
+import { qrFileTransferDefinition } from './qr-file-transfer/definition'
 import { complexityEstimatorDefinition } from './complexity-estimator/definition'
 import { curlBuilderDefinition } from './curl-builder/definition'
 import { timezoneCalculatorDefinition } from './timezone-calculator/definition'
@@ -102,6 +103,7 @@ const ALL_WIDGETS: WidgetDefinition[] = [
   timelineBuilderDefinition,
   duplicateRemoverDefinition,
   qrCodeDefinition,
+  qrFileTransferDefinition,
   complexityEstimatorDefinition,
   curlBuilderDefinition,
   timezoneCalculatorDefinition,

@@ -88,6 +88,7 @@ to another browser. Loading a file also asks before it replaces your dashboards.
 | AI / LLM   | Invisible Character Cleaner, Token Counter                                                                                                    |
 | Color      | Color Converter, OKLCH Color, WCAG Contrast Checker                                                                                           |
 | Image      | Image Converter, Image Metadata, PNG Optimizer, Watermark                                                                                     |
+| Files      | QR File Transfer                                                                                                                              |
 | Network    | cURL Builder, Subnet Calculator                                                                                                               |
 | Time       | Timeline Builder, Time Zone Calculator, Timer, World Clock                                                                                    |
 
