@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.15.0](https://github.com/AstreliteHQ/localgrid.dev/compare/v0.14.0...v0.15.0) (2026-12-30)
+
+
+### Features
+
+* qr code file transfer widget ([#177](https://github.com/AstreliteHQ/localgrid.dev/issues/177)) ([5d4a446](https://github.com/AstreliteHQ/localgrid.dev/commit/5d4a4469c06a7f63e8d3bd85cbf2a28835a23b9a))
+
+
+### Bug Fixes
+
+* **duplicate-remover:** keep long lists scrolling inside the widget ([#171](https://github.com/AstreliteHQ/localgrid.dev/issues/171)) ([b4cdfab](https://github.com/AstreliteHQ/localgrid.dev/commit/b4cdfabcd5c3c8428c86f81ca5d101f0bf5b9077))
+
 ## [0.14.0](https://github.com/AstreliteHQ/localgrid.dev/compare/v0.13.0...v0.14.0) (2026-12-20)
 
 
