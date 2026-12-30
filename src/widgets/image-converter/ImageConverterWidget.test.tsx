@@ -71,9 +71,10 @@ function stubImageClipboard() {
  * label rather than by its text, because the target-format buttons carry
  * the same format names: a bare `findByText('PNG')` matches the PNG button
  * the moment a file is dropped, and so passes before detection has even
- * run. */
+ * run. The badge reads "Unknown" until the bytes are read, so that is
+ * skipped too. */
 function detectedFormat() {
-  return screen.findByLabelText(/^Detected source format/)
+  return screen.findByLabelText(/^Detected source format: (?!Unknown)/)
 }
 
 describe('ImageConverterWidget', () => {
@@ -125,7 +126,7 @@ describe('ImageConverterWidget', () => {
     )
 
     expect(await screen.findByText(/could not recognize notes\.txt/i)).toBeInTheDocument()
-    expect(await detectedFormat()).toHaveTextContent('Unknown')
+    expect(screen.getByLabelText('Detected source format: Unknown')).toBeInTheDocument()
   })
 
   it('detects an SVG whose root tag sits past a long prologue', async () => {
